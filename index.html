@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Versteckspiel-Begleiter</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f8,#101820);--card:light-dark(#fff,#1b2631);--ink:light-dark(#101820,#eef2f5);--mute:light-dark(#5b6670,#93a1ad);--line:light-dark(#d9e0e6,#2c3a47);--acc:#ff5a1f;--hit:#18a058;--miss:#d63a3a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2{font-family:Archivo,system-ui,sans-serif;font-weight:800;font-stretch:112%;margin:0 0 10px;line-height:1.05}
+h1{font-size:22px}h2{font-size:19px;margin-top:18px}
+header{padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px;background:#101820;color:#fff}
+header .ph{margin-left:auto;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--acc);font-weight:600}
+main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+section{display:none;padding:16px;max-width:720px;margin:0 auto}
+section.on{display:block}
+#map-sec.on{display:flex;flex-direction:column;height:100%;padding:0;max-width:none}
+#map{flex:1;min-height:300px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;color:var(--mute);padding:10px 2px;font:600 12px Inter,sans-serif;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button svg{width:22px;height:22px}
+nav button.on{color:var(--acc)}
+button,select,input,textarea{font:inherit;font-size:16px;color:var(--ink)}
+.b{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:12px 16px;min-height:48px;font-weight:600}
+.b2{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:44px;font-weight:600}
+.b.g{background:var(--hit)}.b.r{background:var(--miss)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.row>*{flex:1 1 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;width:100%}
+label{font-size:13px;color:var(--mute);display:block;margin-top:8px}
+.big{font-family:Archivo,sans-serif;font-weight:800;font-stretch:112%;font-size:clamp(56px,18vw,110px);line-height:1;text-align:center;font-variant-numeric:tabular-nums;margin:14px 0 4px}
+.sub{text-align:center;color:var(--mute)}
+.curse{background:#6b1f9e;color:#fff;border-radius:12px;padding:10px 14px;margin:8px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);margin-right:4px}
+.k-time{border-left:6px solid #2a8bd6}.k-power{border-left:6px solid var(--hit)}.k-curse{border-left:6px solid #6b1f9e}
+.q.asked{opacity:.75}.q.banned{opacity:.5;text-decoration:line-through}
+.mute{color:var(--mute);font-size:14px}
+.tools{background:var(--card);border-top:1px solid var(--line);padding:10px 12px;max-height:40vh;overflow:auto}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.seg button{flex:none}
+.pt{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;margin:6px 0}.pt .b2{min-width:72px}.tools .row{margin:6px 0}
+.seg button.on,.pt button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:2000}
+.modal.on{display:flex}
+.modal>div{background:var(--bg);width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.dice{font-family:Archivo,sans-serif;font-weight:800;font-size:48px;text-align:center}
+.pick{cursor:pointer}.pick.sel{outline:3px solid var(--acc)}
+details summary{font-weight:600;padding:8px 0;cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1 style="margin:0">Versteck&shy;spiel</h1><span class="ph" id="phase">Setup</span></header>
+<main>
+<section id="timer-sec" class="on">
+  <div id="curses"></div>
+  <div class="big" id="clock">00:00</div>
+  <div class="sub" id="clockLbl">Noch nicht gestartet</div>
+  <div class="sub" id="bonusLbl"></div>
+  <div class="row" id="phaseBtns"></div>
+  <div class="card">
+    <h2 style="margin-top:0">Würfel</h2>
+    <div class="row"><button class="b2" data-dice="1">1 Würfel</button><button class="b2" data-dice="2">2 Würfel</button></div>
+    <div class="dice" id="diceOut">–</div>
+    <div class="sub" id="diceInfo"></div>
+  </div>
+  <h2>Bisherige Runden</h2>
+  <div id="history" class="mute">Noch keine.</div>
+</section>
+
+<section id="map-sec">
+  <div id="map"></div>
+  <div class="tools">
+    <div class="seg" id="toolSeg">
+      <button class="b2 on" data-tool="radar">Radar</button>
+      <button class="b2" data-tool="thermo">Thermometer</button>
+      <button class="b2" data-tool="pin">Notiz-Pin</button>
+      <button class="b2" data-tool="list">Eingezeichnet</button>
+    </div>
+    <div id="toolBody"></div>
+  </div>
+</section>
+
+<section id="q-sec">
+  <h2 style="margin-top:0">Fragen</h2>
+  <p class="mute">Lege die Fragen aus eurem Spiel an. Für jede gestellte Frage speichert die App Uhrzeit, Antwort und Notiz.</p>
+  <div class="seg" id="catSeg"></div>
+  <div id="qList"></div>
+  <details class="card"><summary>+ Frage hinzufügen</summary>
+    <label>Kategorie</label><select id="qCat"></select>
+    <label>Frage</label><input id="qTitle" placeholder="z. B. Bist du im selben Stadtteil?">
+    <div class="row"><div><label>Karten ziehen</label><input id="qDraw" type="number" min="0" value="3"></div><div><label>davon behalten</label><input id="qKeep" type="number" min="0" value="1"></div></div>
+    <button class="b" id="qAdd" style="width:100%;margin-top:10px">Speichern</button>
+  </details>
+</section>
+
+<section id="deck-sec">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0;flex:none">Hand <span id="handCnt"></span></h2>
+    <span style="flex:none" class="row"><button class="b2" id="hlMinus">−</button><span class="mute" style="flex:none">Limit</span><button class="b2" id="hlPlus">+</button></span></div>
+  <div class="row"><button class="b" data-draw="3,1">Ziehe 3 · behalte 1</button><button class="b" data-draw="2,1">2 · 1</button><button class="b" data-draw="1,1">1 · 1</button></div>
+  <p class="mute" id="pileInfo"></p>
+  <div id="hand"></div>
+  <details class="card"><summary>Deck verwalten</summary>
+    <p class="mute">Trage die Karten aus deiner Spielbox ein. Kurzfassungen reichen, die echte Karte hast du ja in der Hand.</p>
+    <label>Art</label><select id="cKind"><option value="time">Zeitbonus</option><option value="power">Power-Up</option><option value="curse">Fluch</option></select>
+    <label>Name</label><input id="cName" placeholder="Name der Karte">
+    <label>Kurztext / Notiz</label><textarea id="cText" rows="2"></textarea>
+    <div class="row">
+      <div><label>Minuten (Bonus bzw. Fluch-Dauer)</label><input id="cMin" type="number" min="0" value="5"></div>
+      <div><label>Anzahl im Deck</label><input id="cCount" type="number" min="1" value="1"></div>
+    </div>
+    <label>Würfel-Helfer für Fluch</label><select id="cDice"><option value="">keiner</option><option value="2lt7">2 Würfel, unter 7 = blockiert</option><option value="1odd">1 Würfel, ungerade = aktiv</option></select>
+    <button class="b" id="cAdd" style="width:100%;margin-top:10px">Ins Deck legen</button>
+    <h2>Karten im Spiel</h2><div id="deckList"></div>
+  </details>
+</section>
+
+<section id="set-sec">
+  <h2 style="margin-top:0">Spiel einrichten</h2>
+  <label>Spielgebiet</label><input id="sArea" placeholder="z. B. Innenstadt Köln">
+  <label>Regeln / Notizen</label><textarea id="sNotes" rows="3" placeholder="Erlaubte Linien, Grenzen, Hausregeln …"></textarea>
+  <div class="row">
+    <div><label>Versteckzeit (Minuten)</label><input id="sHide" type="number" min="1" value="60"></div>
+    <div><label>Einheiten</label><select id="sUnit"><option value="metric">Meter / km</option><option value="imperial">Fuß / Meilen</option></select></div>
+  </div>
+  <label>Hand-Limit Start</label><input id="sHand" type="number" min="1" value="6">
+  <label>Radar-Radien (km, mit Komma getrennt)</label><input id="sRadii" value="0.5, 1, 2, 5, 10, 25, 50, 100">
+  <label>Teams</label><input id="sTeams" value="Ich, Bruder">
+  <h2>Spielstand teilen</h2>
+  <p class="mute">Kopiere den Code und schick ihn deinem Bruder, er fügt ihn unten ein.</p>
+  <div class="row"><button class="b2" id="exp">Code kopieren</button><button class="b2" id="imp">Code einfügen</button></div>
+  <textarea id="io" rows="3" placeholder="Hier erscheint bzw. kommt der Code hin"></textarea>
+  <h2>Neustart</h2>
+  <div class="row"><button class="b2" id="newRound">Neue Runde (Deck neu mischen, Karte leeren)</button></div>
+  <div class="row"><button class="b2" id="wipe" style="color:var(--miss)">Alles löschen</button></div>
+</section>
+</main>
+
+<nav id="nav">
+  <button class="on" data-sec="timer-sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Timer</button>
+  <button data-sec="map-sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karte</button>
+  <button data-sec="q-sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/></svg>Fragen</button>
+  <button data-sec="deck-sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v13"/></svg>Karten</button>
+  <button data-sec="set-sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Setup</button>
+</nav>
+
+<div class="modal" id="modal"><div id="modalBody"></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const now=()=>Date.now();
+const CATS=[
+  {id:'match',name:'Gleich/Anders',draw:3,keep:1},
+  {id:'measure',name:'Näher/Weiter',draw:3,keep:1},
+  {id:'thermo',name:'Thermometer',draw:2,keep:1},
+  {id:'radar',name:'Radar',draw:2,keep:1},
+  {id:'tentacle',name:'Tentakel',draw:4,keep:2},
+  {id:'photo',name:'Foto',draw:1,keep:1}];
+const KEY='versteckspiel-v1';
+const fresh=()=>({cfg:{area:'',notes:'',hideMin:60,unit:'metric',hand:6,radii:'0.5, 1, 2, 5, 10, 25, 50, 100',teams:'Ich, Bruder'},
+  phase:'setup',hideStart:0,seekAcc:0,seekRun:0,paused:false,bonusMin:0,handLimit:6,
+  cards:[],hand:[],draw:[],discard:[],curses:[],questions:[],shapes:[],history:[]});
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){S=fresh()}
+S={...fresh(),...S,cfg:{...fresh().cfg,...S.cfg}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- units ---------- */
+const imp=()=>S.cfg.unit==='imperial';
+const fmtDist=m=>imp()?(m<1609?Math.round(m*3.281)+' ft':(m/1609.34).toFixed(2)+' mi'):(m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km');
+const radii=()=>S.cfg.radii.split(/[,;\s]+/).map(Number).filter(x=>x>0);
+const radLbl=km=>imp()?(km*0.621371).toFixed(2).replace(/\.?0+$/,'')+' mi':(km<1?km*1000+' m':km+' km');
+
+/* ---------- navigation ---------- */
+let map;
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.sec));
+  if(b.dataset.sec==='map-sec'){initMap();setTimeout(()=>map.invalidateSize(),50)}
+  render()};
+
+/* ---------- modal ---------- */
+const modal=(html)=>{$('modalBody').innerHTML=html;$('modal').classList.add('on')};
+const close=()=>$('modal').classList.remove('on');
+$('modal').onclick=e=>{if(e.target.id==='modal')close()};
+
+/* ---------- timer ---------- */
+const PH={setup:'Setup',hiding:'Verstecken',seeking:'Suche',endgame:'Endspiel',finished:'Beendet'};
+const hms=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':':'')+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')};
+const seekSec=()=>(S.seekAcc+(S.seekRun&&!S.paused?now()-S.seekRun:0))/1000;
+function setPhase(p){
+  if(p==='hiding'){S.hideStart=now()}
+  if(p==='seeking'){S.seekAcc=0;S.seekRun=now();S.paused=false}
+  if(p==='finished'){S.seekAcc=seekSec()*1000;S.seekRun=0;
+    const teams=S.cfg.teams.split(',').map(t=>t.trim()).filter(Boolean);
+    const hider=teams[S.history.length%Math.max(1,teams.length)]||'Team';
+    S.history.push({team:hider,raw:Math.round(seekSec()),bonus:S.bonusMin*60,area:S.cfg.area,date:new Date().toLocaleDateString('de-DE')})}
+  S.phase=p;save();render()}
+function phaseBtns(){
+  const p=S.phase,B=(id,t,c='b')=>`<button class="${c}" data-ph="${id}">${t}</button>`;
+  let h='';
+  if(p==='setup'||p==='finished')h=B('hiding','Versteckzeit starten');
+  if(p==='hiding')h=B('seeking','Suche starten');
+  if(p==='seeking'||p==='endgame')h=`<button class="b2" data-ph="pause">${S.paused?'Weiter':'Pause'}</button>`+(p==='seeking'?B('endgame','Endspiel','b2'):'')+B('finished','Gefunden!','b r');
+  if(p==='finished')h+=B('setup','Zurück zum Setup','b2');
+  $('phaseBtns').innerHTML=h}
+$('phaseBtns').onclick=e=>{const b=e.target.closest('[data-ph]');if(!b)return;const p=b.dataset.ph;
+  if(p==='pause'){if(S.paused){S.seekRun=now();S.paused=false}else{S.seekAcc=seekSec()*1000;S.paused=true}save();render();return}
+  if(p==='finished'&&!confirmBox('Runde wirklich beenden?',()=>setPhase('finished')))return;
+  setPhase(p)};
+function confirmBox(msg,yes){modal(`<h2>${esc(msg)}</h2><div class="row"><button class="b2" id="mNo">Abbrechen</button><button class="b r" id="mYes">Ja</button></div>`);
+  $('mNo').onclick=close;$('mYes').onclick=()=>{close();yes()};return false}
+function tick(){
+  const p=S.phase;let t=0,l='';
+  if(p==='setup'){t=S.cfg.hideMin*60;l='Versteckzeit, noch nicht gestartet'}
+  if(p==='hiding'){t=S.cfg.hideMin*60-(now()-S.hideStart)/1000;l=t>0?'Versteckzeit läuft':'Versteckzeit vorbei, Suche starten!'}
+  if(p==='seeking'||p==='endgame'||p==='finished'){t=seekSec();l=p==='finished'?'Endzeit':(S.paused?'Pausiert':p==='endgame'?'Endspiel: Versteck nicht mehr verlassen':'Suchzeit')}
+  $('clock').textContent=hms(t);$('clockLbl').textContent=l;
+  $('bonusLbl').textContent=S.bonusMin?`+ ${S.bonusMin} Min. Zeitbonus = ${hms(seekSec()+S.bonusMin*60)} gesamt`:'';
+  $('phase').textContent=PH[p];
+  $('curses').innerHTML=S.curses.map(c=>{const r=c.endsAt?(c.endsAt-now())/1000:null;
+    return `<div class="curse"><div><b>${esc(c.name)}</b>${c.text?`<div style="font-size:14px">${esc(c.text)}</div>`:''}${r!==null?`<div>${r>0?'noch '+hms(r):'abgelaufen'}</div>`:''}</div><button class="b2" data-endc="${c.id}">Ende</button></div>`}).join('');
+}
+$('curses').onclick=e=>{const b=e.target.closest('[data-endc]');if(b){S.curses=S.curses.filter(c=>c.id!==b.dataset.endc);save();tick()}};
+setInterval(tick,500);
+
+/* dice */
+document.querySelectorAll('[data-dice]').forEach(b=>b.onclick=()=>{
+  const n=+b.dataset.dice,r=Array.from({length:n},()=>1+Math.floor(Math.random()*6)),sum=r.reduce((a,b)=>a+b,0);
+  $('diceOut').textContent=r.join(' + ')+(n>1?' = '+sum:'');
+  $('diceInfo').textContent=n===2?(sum<7?'Unter 7: blockiert':'7 oder mehr: frei'):(sum%2?'Ungerade':'Gerade')});
+
+function renderHistory(){
+  if(!S.history.length){$('history').textContent='Noch keine.';return}
+  const best=Math.max(...S.history.map(h=>h.raw+h.bonus));
+  $('history').innerHTML=S.history.map(h=>`<div class="card"><b>${esc(h.team)}</b> ${h.raw+h.bonus===best?'<span class="pill" style="background:var(--acc);color:#fff">Bestzeit</span>':''}<div class="mute">${esc(h.date)} ${esc(h.area)}</div><div>${hms(h.raw)} + ${Math.round(h.bonus/60)} Min. Bonus = <b>${hms(h.raw+h.bonus)}</b></div></div>`).join('')}
+
+/* ---------- questions ---------- */
+let cat='match';
+$('qCat').innerHTML=CATS.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+$('qCat').onchange=()=>{const c=CATS.find(c=>c.id===$('qCat').value);$('qDraw').value=c.draw;$('qKeep').value=c.keep};
+$('qAdd').onclick=()=>{const t=$('qTitle').value.trim();if(!t)return;
+  S.questions.push({id:uid(),cat:$('qCat').value,title:t,draw:+$('qDraw').value,keep:+$('qKeep').value,status:'open',answer:'',notes:'',ts:0});
+  $('qTitle').value='';cat=$('qCat').value;save();render()};
+function renderQ(){
+  $('catSeg').innerHTML=CATS.map(c=>`<button class="b2 ${c.id===cat?'on':''}" data-cat="${c.id}">${c.name} (${S.questions.filter(q=>q.cat===c.id).length})</button>`).join('');
+  const qs=S.questions.filter(q=>q.cat===cat);
+  $('qList').innerHTML=qs.length?qs.map(q=>`<div class="card q ${q.status}"><div class="row" style="justify-content:space-between"><b style="flex:1 1 60%">${esc(q.title)}</b><span class="pill" style="flex:none">${q.draw}→${q.keep}</span></div>
+    ${q.status==='asked'?`<div class="mute">${new Date(q.ts).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} · Antwort: <b>${esc(q.answer)}</b>${q.notes?' · '+esc(q.notes):''}</div>`:''}
+    <div class="row">${q.status==='open'?`<button class="b2" data-ask="${q.id}">Gestellt</button>`:''}
+    <button class="b2" data-ban="${q.id}">${q.status==='banned'?'Entsperren':'Sperren'}</button>
+    ${q.status==='asked'?`<button class="b2" data-reopen="${q.id}">Zurücksetzen</button>`:''}
+    <button class="b2" data-delq="${q.id}" aria-label="Löschen">✕</button></div></div>`).join(''):'<p class="mute">Noch keine Fragen in dieser Kategorie. Unten hinzufügen.</p>'}
+$('catSeg').onclick=e=>{const b=e.target.closest('[data-cat]');if(b){cat=b.dataset.cat;renderQ()}};
+$('qList').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=k=>S.questions.find(q=>q.id===b.dataset[k]);
+  if(b.dataset.ask){const q=f('ask');modal(`<h2>${esc(q.title)}</h2><label>Antwort</label><input id="mA" placeholder="z. B. Ja / Nein / Wärmer"><label>Notiz</label><input id="mN"><div class="row"><button class="b2" id="mNo">Abbrechen</button><button class="b" id="mOk">Speichern</button></div>`);
+    $('mNo').onclick=close;$('mOk').onclick=()=>{q.answer=$('mA').value;q.notes=$('mN').value;q.status='asked';q.ts=now();save();close();render()}}
+  if(b.dataset.ban){const q=f('ban');q.status=q.status==='banned'?'open':'banned'}
+  if(b.dataset.reopen){const q=f('reopen');q.status='open';q.answer='';q.notes=''}
+  if(b.dataset.delq){S.questions=S.questions.filter(q=>q.id!==b.dataset.delq)}
+  save();render()};
+
+/* ---------- deck ---------- */
+const KIND={time:'Zeitbonus',power:'Power-Up',curse:'Fluch'};
+const cardById=id=>S.cards.find(c=>c.id===id);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function rebuildDeck(){S.draw=shuffle(S.cards.flatMap(c=>Array(c.count).fill(c.id)));S.hand=[];S.discard=[]}
+$('cKind').onchange=()=>{$('cMin').value=$('cKind').value==='time'?5:$('cKind').value==='curse'?0:0};
+$('cAdd').onclick=()=>{const k=$('cKind').value,m=+$('cMin').value||0;let n=$('cName').value.trim();
+  if(!n&&k==='time')n=`+${m} Min.`;if(!n)return;
+  const c={id:uid(),kind:k,name:n,text:$('cText').value.trim(),min:m,count:Math.max(1,+$('cCount').value||1),dice:$('cDice').value};
+  S.cards.push(c);for(let i=0;i<c.count;i++)S.draw.splice(Math.floor(Math.random()*(S.draw.length+1)),0,c.id);
+  $('cName').value='';$('cText').value='';$('cCount').value=1;save();render()};
+$('deckList').onclick=e=>{const b=e.target.closest('[data-delc]');if(!b)return;const id=b.dataset.delc;
+  S.cards=S.cards.filter(c=>c.id!==id);for(const k of['draw','hand','discard'])S[k]=S[k].filter(x=>x!==id);save();render()};
+function cardHtml(id,extra=''){const c=cardById(id);if(!c)return'';
+  return `<div class="card k-${c.kind} ${extra}" data-id="${id}"><span class="pill">${KIND[c.kind]}</span>${c.kind!=='power'&&c.min?`<span class="pill">${c.min} Min.</span>`:''}<div><b>${esc(c.name)}</b></div>${c.text?`<div class="mute">${esc(c.text)}</div>`:''}`}
+document.querySelectorAll('[data-draw]').forEach(b=>b.onclick=()=>{
+  const[d,k]=b.dataset.draw.split(',').map(Number);
+  if(S.draw.length<d&&S.discard.length){S.draw=S.draw.concat(shuffle(S.discard));S.discard=[]}
+  const drawn=S.draw.splice(0,d);
+  if(!drawn.length){modal('<h2>Deck ist leer</h2><p>Lege unter „Deck verwalten“ zuerst Karten an.</p><button class="b" id="mNo">OK</button>');$('mNo').onclick=close;return}
+  const sel=new Set();
+  const draw=()=>{modal(`<h2>Wähle ${k} von ${drawn.length}</h2>${drawn.map((id,i)=>cardHtml(id,'pick '+(sel.has(i)?'sel':'')).replace('data-id','data-i="'+i+'" data-id')+'</div>').join('')}<button class="b" id="mOk" style="width:100%" ${sel.size!==Math.min(k,drawn.length)?'disabled style="opacity:.5;width:100%"':''}>Behalten</button>`);
+    $('modalBody').querySelectorAll('.pick').forEach(el=>el.onclick=()=>{const i=+el.dataset.i;if(sel.has(i))sel.delete(i);else if(sel.size<k)sel.add(i);draw()});
+    $('mOk').onclick=()=>{drawn.forEach((id,i)=>(sel.has(i)?S.hand:S.discard).push(id));save();close();render();
+      if(S.hand.length>S.handLimit)modal(`<h2>Hand zu voll</h2><p>Du hast ${S.hand.length} Karten, erlaubt sind ${S.handLimit}. Wirf Karten ab, bis es passt.</p><button class="b" id="mNo">OK</button>`),$('mNo').onclick=close}};
+  draw()});
+function renderDeck(){
+  $('handCnt').textContent=`${S.hand.length} / ${S.handLimit}`;
+  $('handCnt').style.color=S.hand.length>S.handLimit?'var(--miss)':'';
+  $('pileInfo').textContent=`Stapel: ${S.draw.length} · Ablage: ${S.discard.length}`;
+  $('hand').innerHTML=S.hand.length?S.hand.map((id,i)=>{const c=cardById(id);if(!c)return'';
+    const act=c.kind==='time'?'Einlösen':c.kind==='curse'?'Fluch auslösen':'Ausspielen';
+    return cardHtml(id)+`<div class="row"><button class="b" data-play="${i}">${act}</button><button class="b2" data-disc="${i}">Abwerfen</button></div></div>`}).join(''):'<p class="mute">Keine Karten auf der Hand.</p>';
+  $('deckList').innerHTML=S.cards.length?S.cards.map(c=>`<div class="row k-${c.kind}" style="padding-left:8px"><span style="flex:1 1 60%">${c.count}× ${esc(c.name)} <span class="mute">${KIND[c.kind]}</span></span><button class="b2" style="flex:none" data-delc="${c.id}" aria-label="Löschen">✕</button></div>`).join(''):'<p class="mute">Noch leer.</p>'}
+$('hand').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  const i=+(b.dataset.play??b.dataset.disc),id=S.hand[i],c=cardById(id);
+  S.hand.splice(i,1);S.discard.push(id);
+  if(b.dataset.play!==undefined){
+    if(c.kind==='time')S.bonusMin+=c.min;
+    if(c.kind==='curse'){S.curses.push({id:uid(),name:c.name,text:c.text,endsAt:c.min?now()+c.min*60000:0});
+      if(c.dice){const r=c.dice==='1odd'?1+Math.floor(Math.random()*6):0;
+        if(c.dice==='1odd')modal(`<h2>Würfel: ${r}</h2><p>${r%2?'Ungerade: Fluch ist aktiv.':'Gerade: Fluch ist nicht aktiv.'}</p><button class="b" id="mNo">OK</button>`),$('mNo').onclick=close;
+        if(c.dice==='1odd'&&r%2===0)S.curses.pop()}}}
+  save();render()};
+$('hlMinus').onclick=()=>{S.handLimit=Math.max(1,S.handLimit-1);save();render()};
+$('hlPlus').onclick=()=>{S.handLimit++;save();render()};
+
+/* ---------- map ---------- */
+let me=null,meMk=null,layer,tool='radar',tmp={},watch=null,pinMode=null;
+const R=6371000,rad=x=>x*Math.PI/180;
+const dist=(a,b)=>{const dl=rad(b[0]-a[0]),dn=rad(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const toXY=(p,o)=>[(p[1]-o[1])*111320*Math.cos(rad(o[0])),(p[0]-o[0])*111320];
+const toLL=(xy,o)=>[o[0]+xy[1]/111320,o[1]+xy[0]/(111320*Math.cos(rad(o[0])))];
+const circlePts=(c,r,n=96)=>{const out=[];for(let i=0;i<n;i++){const a=2*Math.PI*i/n,d=r/R,la=rad(c[0]),lo=rad(c[1]);
+  const l2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(a));
+  const o2=lo+Math.atan2(Math.sin(a)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(l2));out.push([l2*180/Math.PI,o2*180/Math.PI])}return out};
+const WORLD=[[-85,-180],[-85,180],[85,180],[85,-180]];
+const shade={color:'#d63a3a',weight:1,fillColor:'#000',fillOpacity:.35};
+function drawShapes(){if(!map)return;layer.clearLayers();
+  S.shapes.forEach(s=>{
+    if(s.type==='radar'){
+      if(s.hit)L.polygon([WORLD,circlePts(s.c,s.r)],shade).addTo(layer);
+      else L.circle(s.c,{...shade,radius:s.r}).addTo(layer);
+      L.circle(s.c,{radius:s.r,color:s.hit?'#18a058':'#d63a3a',weight:3,fill:false}).addTo(layer).bindTooltip(`Radar ${fmtDist(s.r)}: ${s.hit?'Treffer':'daneben'}`)}
+    if(s.type==='thermo'){
+      const o=s.a,B=toXY(s.b,o),M=[B[0]/2,B[1]/2],len=Math.hypot(...B)||1,d=[B[0]/len,B[1]/len],p=[-d[1],d[0]],Lg=600000;
+      const sgn=s.hotter?-1:1; // exclude side of A if hotter
+      const poly=[[M[0]+p[0]*Lg,M[1]+p[1]*Lg],[M[0]-p[0]*Lg,M[1]-p[1]*Lg],[M[0]-p[0]*Lg+sgn*d[0]*Lg,M[1]-p[1]*Lg+sgn*d[1]*Lg],[M[0]+p[0]*Lg+sgn*d[0]*Lg,M[1]+p[1]*Lg+sgn*d[1]*Lg]].map(x=>toLL(x,o));
+      L.polygon(poly,shade).addTo(layer);
+      L.polyline([s.a,s.b],{color:s.hotter?'#ff5a1f':'#2a8bd6',weight:4}).addTo(layer).bindTooltip(`Thermometer ${fmtDist(dist(s.a,s.b))}: ${s.hotter?'wärmer':'kälter'}`);
+      L.circleMarker(s.a,{radius:6,color:'#fff',fillColor:'#555',fillOpacity:1}).addTo(layer);
+      L.circleMarker(s.b,{radius:6,color:'#fff',fillColor:s.hotter?'#ff5a1f':'#2a8bd6',fillOpacity:1}).addTo(layer)}
+    if(s.type==='pin')L.circleMarker(s.c,{radius:8,color:'#fff',weight:2,fillColor:'#6b1f9e',fillOpacity:1}).addTo(layer).bindTooltip(esc(s.note||'Pin'),{permanent:true,direction:'top'})
+  });
+  if(tmp.c)L.circleMarker(tmp.c,{radius:8,color:'#ff5a1f',weight:3,fill:false}).addTo(layer);
+  if(tmp.a)L.circleMarker(tmp.a,{radius:8,color:'#555',weight:3,fill:false}).addTo(layer);
+  if(tmp.r&&tmp.c)L.circle(tmp.c,{radius:tmp.r,color:'#ff5a1f',dashArray:'6 6',fill:false}).addTo(layer)}
+function initMap(){if(map)return;
+  map=L.map('map',{zoomControl:true}).setView(S.view||[51.16,10.45],S.view?S.zoom:6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('moveend',()=>{const c=map.getCenter();S.view=[c.lat,c.lng];S.zoom=map.getZoom();save()});
+  map.on('click',e=>{if(!pinMode)return;const p=[e.latlng.lat,e.latlng.lng];tmp[pinMode]=p;pinMode=null;renderTool();drawShapes()});
+  if(navigator.geolocation){watch=navigator.geolocation.watchPosition(p=>{const first=!me;me=[p.coords.latitude,p.coords.longitude];
+    if(!meMk)meMk=L.circleMarker(me,{radius:9,color:'#fff',weight:3,fillColor:'#2a8bd6',fillOpacity:1}).addTo(map);else meMk.setLatLng(me);
+    if(first&&!S.view)map.setView(me,14);renderTool()},()=>{},{enableHighAccuracy:true})}
+  drawShapes();renderTool()}
+$('toolSeg').onclick=e=>{const b=e.target.closest('[data-tool]');if(!b)return;tool=b.dataset.tool;tmp={};pinMode=null;
+  document.querySelectorAll('#toolSeg button').forEach(x=>x.classList.toggle('on',x===b));renderTool();drawShapes()};
+const pt=(k,lbl)=>`<div class="pt"><span>${lbl}: ${tmp[k]?'<b>✓</b>':'<span class="mute">–</span>'}</span><button class="b2" data-gps="${k}" ${me?'':'disabled'}>GPS</button><button class="b2 ${pinMode===k?'on':''}" data-tap="${k}">${pinMode===k?'Tippe…':'Karte'}</button></div>`;
+function renderTool(){const t=$('toolBody');if(!t)return;
+  if(tool==='radar'){t.innerHTML=pt('c','Mittelpunkt')+`<div class="seg">${radii().map(k=>`<button class="b2 ${tmp.r===k*1000?'on':''}" data-r="${k*1000}">${radLbl(k)}</button>`).join('')}</div>
+    <div class="row"><button class="b g" data-res="1" ${tmp.c&&tmp.r?'':'disabled'}>Treffer (drin)</button><button class="b r" data-res="0" ${tmp.c&&tmp.r?'':'disabled'}>Daneben</button></div>`}
+  if(tool==='thermo'){t.innerHTML=pt('a','Start')+pt('b','Ende')+(tmp.a&&tmp.b?`<p class="mute">Luftlinie: <b>${fmtDist(dist(tmp.a,tmp.b))}</b></p>`:(tmp.a&&me?`<p class="mute">Bisher gelaufen: <b>${fmtDist(dist(tmp.a,me))}</b></p>`:''))+
+    `<div class="row"><button class="b" data-th="1" ${tmp.a&&tmp.b?'':'disabled'}>Wärmer</button><button class="b2" data-th="0" ${tmp.a&&tmp.b?'':'disabled'}>Kälter</button></div>`}
+  if(tool==='pin'){t.innerHTML=pt('c','Ort')+`<input id="pinNote" placeholder="Notiz, z. B. Hider-Bahnhof?"><div class="row"><button class="b" data-savepin ${tmp.c?'':'disabled'}>Pin speichern</button></div>`}
+  if(tool==='list'){t.innerHTML=S.shapes.length?S.shapes.map((s,i)=>`<div class="row"><span style="flex:1 1 60%">${s.type==='radar'?`Radar ${fmtDist(s.r)}: ${s.hit?'Treffer':'daneben'}`:s.type==='thermo'?`Thermometer: ${s.hotter?'wärmer':'kälter'}`:'Pin: '+esc(s.note)}</span><button class="b2" style="flex:none" data-dels="${i}" aria-label="Löschen">✕</button></div>`).join('')+'<div class="row"><button class="b2" data-clear>Alles löschen</button></div>':'<p class="mute">Noch nichts eingezeichnet.</p>'}
+  t.querySelectorAll('button[disabled]').forEach(b=>b.style.opacity=.45)}
+$('toolBody').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+  if(d.gps){tmp[d.gps]=me.slice()}
+  if(d.tap){pinMode=pinMode===d.tap?null:d.tap}
+  if(d.r){tmp.r=+d.r}
+  if(d.res){S.shapes.push({type:'radar',c:tmp.c,r:tmp.r,hit:d.res==='1'});tmp={c:tmp.c}}
+  if(d.th){S.shapes.push({type:'thermo',a:tmp.a,b:tmp.b,hotter:d.th==='1'});tmp={}}
+  if(d.savepin!==undefined){S.shapes.push({type:'pin',c:tmp.c,note:$('pinNote').value});tmp={}}
+  if(d.dels){S.shapes.splice(+d.dels,1)}
+  if(d.clear!==undefined){return confirmBox('Alle Einzeichnungen löschen?',()=>{S.shapes=[];save();renderTool();drawShapes()})}
+  save();renderTool();drawShapes()};
+
+/* ---------- setup ---------- */
+const F={sArea:'area',sNotes:'notes',sHide:'hideMin',sUnit:'unit',sHand:'hand',sRadii:'radii',sTeams:'teams'};
+for(const[id,k]of Object.entries(F)){$(id).value=S.cfg[k];$(id).oninput=()=>{const v=$(id).value;S.cfg[k]=['hideMin','hand'].includes(k)?(+v||1):v;
+  if(k==='hand'&&S.phase==='setup')S.handLimit=S.cfg.hand;save();render()}}
+$('exp').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));$('io').value=code;try{await navigator.clipboard.writeText(code);$('exp').textContent='Kopiert ✓'}catch(e){$('io').select()}};
+$('imp').onclick=()=>{try{S={...fresh(),...JSON.parse(decodeURIComponent(escape(atob($('io').value.trim()))))};save();location.reload()}catch(e){$('io').value='';$('io').placeholder='Code ungültig, bitte nochmal kopieren.'}};
+$('newRound').onclick=()=>confirmBox('Neue Runde starten?',()=>{rebuildDeck();S.shapes=[];S.curses=[];S.bonusMin=0;S.handLimit=S.cfg.hand;S.phase='setup';S.seekAcc=0;S.seekRun=0;S.questions.forEach(q=>{q.status='open';q.answer='';q.notes=''});save();render()});
+$('wipe').onclick=()=>confirmBox('Wirklich alles löschen (auch Deck und Fragen)?',()=>{S=fresh();save();location.reload()});
+
+function render(){phaseBtns();tick();renderHistory();renderQ();renderDeck();renderTool()}
+render();
+}
+</script>
+</body>
+</html>
